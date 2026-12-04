@@ -101,6 +101,33 @@
       <span id="tDur">00:00</span>
     </div>
 
+    <!-- Chords (local files only: a page can't read the sound inside the YouTube player) -->
+    <div id="chordSection" class="group" hidden>
+      <div class="chord-head">
+        <button id="btnAnalyze" disabled>🎼 코드 분석</button>
+        <span id="chordKey"></span>
+      </div>
+      <p id="chordStatus" class="note" hidden></p>
+      <progress id="chordProgress" max="1" value="0" hidden></progress>
+      <div id="chordContent" hidden>
+        <div class="chord-now"><span id="chordNow"></span><span id="chordNext"></span></div>
+        <div id="barTools" class="bar-tools">
+          <button id="btnBarEarlier" class="small">◀마디선</button>
+          <button id="btnBarLater" class="small">마디선▶</button>
+          <button id="btnMeter" class="small">4/4</button>
+          <button id="btnTempoHalf" class="small">템포½</button>
+          <button id="btnTempoDouble" class="small">템포×2</button>
+        </div>
+        <div class="selection-row">
+          <span id="chordSelection"></span>
+          <button id="btnClearSelection" class="small" hidden>구간 해제</button>
+        </div>
+        <div id="barGrid" class="bar-grid"></div>
+        <p class="note">자동 분석 결과라 틀릴 수 있어요. 마디선이 어긋나면 위 버튼으로 맞추세요 (곡마다 저장됩니다).</p>
+      </div>
+    </div>
+    <p id="chordUnavailable" class="note" hidden>코드 분석은 &quot;내 파일에서 열기&quot;로 연 음악에서만 됩니다 (유튜브 영상의 소리는 웹에서 읽을 수 없음).</p>
+
     <div id="pitchGroup" class="group">
       <div class="label">피치 (반음)</div>
       <div class="stepper">

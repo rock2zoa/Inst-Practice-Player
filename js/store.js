@@ -29,6 +29,17 @@ export function saveSettings(patch) {
   writeJson(SETTINGS_KEY, { ...getSettings(), ...patch });
 }
 
+// Chord analysis results (and bar-line corrections) per local file.
+const CHORD_PREFIX = "ytp_chords_v2:";
+
+export function getChords(songKey) {
+  return readJson(CHORD_PREFIX + songKey, null);
+}
+
+export function saveChords(songKey, analysis, settings) {
+  writeJson(CHORD_PREFIX + songKey, { analysis, settings });
+}
+
 export function listFavorites() {
   const list = readJson(FAV_KEY, []);
   return Array.isArray(list) ? list.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)) : [];

@@ -1,6 +1,7 @@
 import { PracticeEngine } from "./engine.js";
 import { YoutubeController, parseVideoId } from "./youtube.js";
 import { fetchSuggestions } from "./suggest.js";
+import { createChordPanel } from "./chordpanel.js";
 import * as store from "./store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -63,6 +64,17 @@ const el = {
   fileLocal: $("fileLocal"),
   fileImport: $("fileImport"),
 };
+
+const chordPanel = createChordPanel({
+  onSeek: (seconds) => {
+    if (state.mode === "local") engine.seek(seconds);
+  },
+  onLoop: loopSection,
+  onClearLoop: () => {
+    el.chkLoop.checked = false;
+    applyLoop(false);
+  },
+});
 
 /* ---------- helpers ---------- */
 
@@ -186,6 +198,7 @@ async function syncWakeLock(playing) {
 function stopPlayer() {
   state.token += 1;
   engine.pause();
+  chordPanel.detach();
   yt.destroy();
   syncWakeLock(false);
   state.mode = null;
@@ -214,6 +227,8 @@ function prepPlayer(mode, title) {
   el.localWrap.hidden = mode !== "local";
   el.pitchGroup.classList.toggle("disabled", mode === "youtube");
   el.pitchNote.hidden = mode !== "youtube";
+  $("chordSection").hidden = mode !== "local";
+  $("chordUnavailable").hidden = mode !== "youtube";
   el.btnPlay.textContent = "재생";
   el.btnPlay.disabled = true;
   updatePitchUi();
@@ -232,6 +247,7 @@ function currentDuration() {
 
 function updatePitchUi() {
   el.valPitch.textContent = state.pitch > 0 ? `+${state.pitch}` : String(state.pitch);
+  chordPanel.setTranspose(state.pitch);
 }
 
 function updateSpeedUi() {
@@ -318,6 +334,20 @@ function applyLoop(showErrors) {
   }
 }
 
+/** A section picked on the chord chart: fills in A and B, turns the loop on and starts at A. */
+function loopSection(a, b) {
+  if (state.mode !== "local") return;
+  writePoint("a", a);
+  writePoint("b", b);
+  // The fields are rounded to 0.1s; loop on the exact bar lines.
+  state.a = a;
+  state.b = b;
+  state.loopOn = true;
+  el.chkLoop.checked = true;
+  engine.setLoop(true, a, b);
+  engine.seek(a);
+}
+
 $("btnSetA").addEventListener("click", () => {
   writePoint("a", currentPosition());
   applyLoop(false);
@@ -327,7 +357,10 @@ $("btnSetB").addEventListener("click", () => {
   applyLoop(false);
 });
 for (const f of [el.aMin, el.aSec, el.bMin, el.bSec]) f.addEventListener("change", () => applyLoop(true));
-el.chkLoop.addEventListener("change", () => applyLoop(true));
+el.chkLoop.addEventListener("change", () => {
+  applyLoop(true);
+  if (!el.chkLoop.checked) chordPanel.onLoopDisabled();
+});
 
 /* ---------- transport ---------- */
 
@@ -389,6 +422,7 @@ setInterval(() => {
   }
   el.btnPlay.textContent = playing ? "일시정지" : "재생";
   syncWakeLock(playing);
+  if (state.mode === "local") chordPanel.onPosition(engine.getPosition() * 1000);
   if (state.seeking) return;
   const duration = currentDuration();
   const position = currentPosition();
@@ -453,6 +487,7 @@ async function openLocal(blob, fileName, favorite = null) {
   el.tDur.textContent = fmt(engine.duration);
   el.statusLine.textContent = "소리가 나지 않으면 아이폰 옆면의 무음 스위치를 확인해주세요.";
   applyLoop(false);
+  chordPanel.attach(`${state.fileName}:${state.fileSize}`, () => engine.buffer);
   if (favorite) {
     applySettings(favorite);
     if (!favorite.hasAudio) persistLocalAudio(favorite);

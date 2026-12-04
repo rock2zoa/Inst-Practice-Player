@@ -34,6 +34,7 @@ h3 { font-size: 15px; margin: 0 0 10px; }
 .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 1px 6px; margin-left: 6px; font-weight: normal; }
 .note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
 .note b { color: var(--text); }
+#searchResults .note { white-space: pre-line; }
 
 .row { display: flex; gap: 8px; align-items: center; }
 .row.gap { margin: 4px 0 6px; }
@@ -129,6 +130,34 @@ details .row { margin-top: 8px; }
 .check input { width: 22px; height: 22px; accent-color: var(--accent); }
 
 #screen-player .wide, #screen-home > .wide { margin-top: 18px; }
+
+.chord-head { display: flex; align-items: center; gap: 12px; }
+#chordProgress { width: 100%; margin-top: 6px; accent-color: var(--accent); }
+.chord-now { display: flex; align-items: baseline; gap: 14px; margin-top: 6px; }
+#chordNow { font-size: 40px; font-weight: 700; min-width: 120px; }
+#chordNext { font-size: 18px; color: var(--muted); }
+.bar-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.bar-tools button { padding: 8px 0; font-size: 12.5px; white-space: nowrap; }
+.selection-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; min-height: 38px; }
+.selection-row span { flex: 1; }
+.bar-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 8px; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; margin-top: 4px; }
+.bar-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 56px;
+  padding: 2px 4px 4px;
+  border: 0;
+  border-left: 2px solid #888;
+  border-radius: 0;
+  background: rgba(136, 136, 136, 0.12);
+}
+.bar-cell.line-end { border-right: 2px solid #888; }
+.bar-cell.selected { background: rgba(3, 218, 197, 0.35); }
+.bar-cell.current { background: #6200ee; color: #fff; }
+.bar-number { font-size: 10px; opacity: 0.65; text-align: left; line-height: 1.2; min-height: 12px; }
+.bar-chords { flex: 1; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; white-space: pre; overflow: hidden; }
+.bar-chords.long { font-size: 12.5px; }
 
 #toast {
   position: fixed;
