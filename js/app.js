@@ -4,6 +4,7 @@ import { fetchSuggestions } from "./suggest.js";
 import { createChordPanel } from "./chordpanel.js";
 import * as store from "./store.js";
 import * as favBook from "./favbook.js";
+import { createFretboardScreen } from "./fretpage.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -120,7 +121,7 @@ function make(tag, className, text) {
 function showScreen(name, push = true) {
   const previous = state.screen;
   if (previous === "player" && name !== "player") stopPlayer();
-  for (const id of ["home", "favorites", "player"]) {
+  for (const id of ["home", "favorites", "fretboard", "player"]) {
     $(`screen-${id}`).hidden = id !== name;
   }
   if (push && previous !== name) history.pushState({ s: name }, "");
@@ -689,6 +690,20 @@ el.fileLocal.addEventListener("change", () => {
 });
 
 $("btnFavorites").addEventListener("click", () => showScreen("favorites"));
+
+let fretboardScreen = null;
+$("btnFretboard").addEventListener("click", () => {
+  if (!fretboardScreen) {
+    fretboardScreen = createFretboardScreen($("screen-fretboard"));
+    for (const btn of $("screen-fretboard").querySelectorAll("[data-back]")) {
+      btn.addEventListener("click", () => {
+        if (history.state && history.state.s !== "home") history.back();
+        else showScreen("home", false);
+      });
+    }
+  }
+  showScreen("fretboard");
+});
 
 /* ---------- favorites ---------- */
 
