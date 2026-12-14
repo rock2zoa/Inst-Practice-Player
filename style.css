@@ -193,3 +193,15 @@ details .row { margin-top: 8px; }
   z-index: 50;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 코드·스케일 */
+.fret-panel { margin-bottom: 4px; }
+.fret-select { flex: 1; min-width: 0; background: #1b2030; color: inherit; border: 1px solid #2c3347; border-radius: 10px; padding: 10px 8px; font-size: 14px; }
+.fret-voicing { flex: 1; text-align: center; font-size: 13px; white-space: nowrap; }
+.fret-panel button { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+.fret-wrap { overflow-x: auto; margin: 8px -4px 0; padding: 0 4px; -webkit-overflow-scrolling: touch; }
+.fretboard { display: block; touch-action: pan-x pan-y; -webkit-tap-highlight-color: transparent; }
+.fret-summary { margin-top: 10px; font-size: 18px; font-weight: 700; }
+.fret-results { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.fret-result { font-size: 14.5px; padding: 4px 0; }
+button.fret-result.click { text-align: left; padding: 10px 12px; }
