@@ -3,6 +3,7 @@ import { YoutubeController, parseVideoId } from "./youtube.js";
 import { fetchSuggestions } from "./suggest.js";
 import { createChordPanel } from "./chordpanel.js";
 import * as store from "./store.js";
+import * as favBook from "./favbook.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,6 +62,7 @@ const el = {
   chkLoop: $("chkLoop"),
   favList: $("favList"),
   favEmpty: $("favEmpty"),
+  favHint: $("favHint"),
   fileLocal: $("fileLocal"),
   fileImport: $("fileImport"),
 };
@@ -700,34 +702,205 @@ function describeFavorite(fav) {
 }
 
 function renderFavorites() {
-  const favorites = store.listFavorites();
-  el.favEmpty.hidden = favorites.length > 0;
-  const nodes = favorites.map((fav) => {
-    const row = make("div", "item");
-    let thumb;
-    if (fav.type === "youtube") {
-      thumb = make("img", "thumb");
-      thumb.loading = "lazy";
-      thumb.alt = "";
-      thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(fav.videoId)}/mqdefault.jpg`;
-    } else {
-      thumb = make("div", "thumb ph", "🎵");
-    }
-    const meta = make("div", "meta");
-    meta.append(make("div", "title", fav.title || fav.fileName || fav.videoId), make("div", "sub", describeFavorite(fav)));
-    meta.addEventListener("click", () => openFavorite(fav));
-    thumb.addEventListener("click", () => openFavorite(fav));
-    const del = make("button", "del", "삭제");
-    del.addEventListener("click", async () => {
-      if (!confirm("이 즐겨찾기를 삭제할까요?")) return;
-      await store.removeFavorite(fav.id);
-      renderFavorites();
-    });
-    row.append(thumb, meta, del);
-    return row;
-  });
+  const current = { items: store.listFavorites(), folders: store.listFolders() };
+  const empty = current.items.length === 0 && current.folders.length === 0;
+  el.favEmpty.hidden = !empty;
+  el.favHint.hidden = empty;
+  const nodes = favBook.rows(current, store.getCollapsed()).map((row) => (row.kind === "folder" ? folderRow(row) : songRow(row)));
   el.favList.replaceChildren(...nodes);
 }
+
+function songRow({ fav, inFolder }) {
+  const row = make("div", inFolder ? "item fav indented" : "item fav");
+  row.dataset.kind = "song";
+  row.dataset.id = fav.id;
+  const handle = make("div", "handle", "☰");
+  handle.setAttribute("aria-label", "끌어서 순서 바꾸기");
+  handle.addEventListener("pointerdown", (e) => startDrag(e, row));
+  let thumb;
+  if (fav.type === "youtube") {
+    thumb = make("img", "thumb");
+    thumb.loading = "lazy";
+    thumb.alt = "";
+    thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(fav.videoId)}/mqdefault.jpg`;
+  } else {
+    thumb = make("div", "thumb ph", "🎵");
+  }
+  const meta = make("div", "meta");
+  meta.append(make("div", "title", fav.title || fav.fileName || fav.videoId), make("div", "sub", describeFavorite(fav)));
+  meta.addEventListener("click", () => openFavorite(fav));
+  thumb.addEventListener("click", () => openFavorite(fav));
+  const move = make("button", "move", "📁");
+  move.setAttribute("aria-label", "폴더로 이동");
+  move.addEventListener("click", () => chooseFolderFor(fav));
+  const del = make("button", "del", "삭제");
+  del.addEventListener("click", async () => {
+    if (!confirm("이 즐겨찾기를 삭제할까요?")) return;
+    await store.removeFavorite(fav.id);
+    renderFavorites();
+  });
+  row.append(handle, thumb, meta, move, del);
+  return row;
+}
+
+function folderRow({ name, count, collapsed }) {
+  const row = make("div", "item folderhead");
+  row.dataset.kind = "folder";
+  row.dataset.name = name;
+  const label = make("div", "name", `${collapsed ? "▸" : "▾"}  📁 ${name}  (${count}곡)`);
+  const menu = make("button", "menu", "⋯");
+  menu.setAttribute("aria-label", "폴더 메뉴");
+  row.addEventListener("click", () => {
+    store.setCollapsed(name, !collapsed);
+    renderFavorites();
+  });
+  menu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    folderMenu(name, count);
+  });
+  row.append(label, menu);
+  return row;
+}
+
+/** A bottom sheet with one button per option; resolves to the chosen value, or null if dismissed. */
+function choose(title, options) {
+  return new Promise((resolve) => {
+    const backdrop = make("div", "sheet-backdrop");
+    const sheet = make("div", "sheet");
+    sheet.append(make("h3", "", title));
+    const close = (value) => {
+      backdrop.remove();
+      resolve(value);
+    };
+    for (const option of options) {
+      const button = make("button", "", option.label);
+      button.addEventListener("click", () => close(option.value));
+      sheet.append(button);
+    }
+    const cancel = make("button", "", "취소");
+    cancel.addEventListener("click", () => close(null));
+    sheet.append(cancel);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) close(null);
+    });
+    backdrop.append(sheet);
+    document.body.append(backdrop);
+  });
+}
+
+/** Asks for a folder name until it is acceptable (or the user gives up). `except` = folder being renamed. */
+function askFolderName(title, initial = "", except = null) {
+  let text = initial;
+  for (;;) {
+    const answer = prompt(title, text);
+    if (answer === null) return null;
+    const problem = store.folderNameProblem(answer, except);
+    if (!problem) return answer.trim();
+    toast(problem);
+    text = answer;
+  }
+}
+
+function createFolder() {
+  const name = askFolderName("새 폴더 이름");
+  if (name === null) return null;
+  store.updateBook((b) => favBook.withFolder(b, name));
+  renderFavorites();
+  return name;
+}
+
+async function chooseFolderFor(fav) {
+  const folders = store.listFolders();
+  const current = fav.folder || null;
+  const mark = (text, selected) => (selected ? `✓  ${text}` : text);
+  const options = [
+    { label: mark("폴더 없음", current === null), value: { folder: null } },
+    ...folders.map((name) => ({ label: mark(`📁 ${name}`, name === current), value: { folder: name } })),
+    { label: "＋ 새 폴더 만들기…", value: { create: true } },
+  ];
+  const picked = await choose(`"${fav.title || fav.fileName || "곡"}" 을(를) 옮길 곳`, options);
+  if (!picked) return;
+  let folder = picked.folder === undefined ? null : picked.folder;
+  if (picked.create) {
+    folder = createFolder();
+    if (folder === null) return;
+  }
+  store.updateBook((b) => favBook.movedTo(b, fav.id, folder));
+  if (folder !== null) store.setCollapsed(folder, false); // so the song is seen where it went
+  renderFavorites();
+}
+
+async function folderMenu(name, count) {
+  const action = await choose(`📁 ${name}`, [
+    { label: "이름 바꾸기", value: "rename" },
+    { label: "위로 올리기", value: "up" },
+    { label: "아래로 내리기", value: "down" },
+    { label: "폴더 삭제 (곡은 폴더 밖으로)", value: "delete" },
+  ]);
+  if (!action) return;
+  if (action === "rename") {
+    const next = askFolderName("폴더 이름 바꾸기", name, name);
+    if (next !== null) store.renameFolder(name, next);
+  } else if (action === "up" || action === "down") {
+    store.updateBook((b) => favBook.folderMoved(b, name, action === "up" ? -1 : 1));
+  } else if (action === "delete") {
+    const text = count > 0 ? `곡 ${count}개는 지워지지 않고 폴더 밖으로 나옵니다.` : "빈 폴더를 삭제합니다.";
+    if (!confirm(`'${name}' 폴더를 삭제할까요?\n${text}`)) return;
+    store.deleteFolder(name);
+  }
+  renderFavorites();
+}
+
+/** Drag a song by its ☰: the row follows the finger; on release the screen order is saved. A song takes
+ * the folder of the header above where it is dropped. */
+function startDrag(event, row) {
+  event.preventDefault();
+  const list = el.favList;
+  // Moving the row in the DOM drops pointer capture on its handle, so listen on the whole window instead.
+  row.classList.add("dragging");
+  let lastY = event.clientY;
+  let scrolling = 0;
+
+  const follow = () => {
+    const others = [...list.children].filter((c) => c !== row);
+    const before = others.find((c) => {
+      const box = c.getBoundingClientRect();
+      return lastY < box.top + box.height / 2;
+    });
+    const next = before || null;
+    if (row.nextSibling !== next) list.insertBefore(row, next);
+  };
+  const edgeScroll = () => {
+    const edge = 70;
+    if (lastY < edge) window.scrollBy(0, -10);
+    else if (lastY > window.innerHeight - edge) window.scrollBy(0, 10);
+    follow();
+    scrolling = requestAnimationFrame(edgeScroll);
+  };
+  scrolling = requestAnimationFrame(edgeScroll);
+
+  const onMove = (e) => {
+    lastY = e.clientY;
+    follow();
+  };
+  const finish = () => {
+    cancelAnimationFrame(scrolling);
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("pointercancel", finish);
+    row.classList.remove("dragging");
+    const shown = [...list.children].map((c) =>
+      c.dataset.kind === "folder" ? { kind: "folder", name: c.dataset.name } : { kind: "song", id: c.dataset.id }
+    );
+    store.updateBook((b) => favBook.arranged(b, shown));
+    renderFavorites();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+}
+
+$("btnNewFolder").addEventListener("click", createFolder);
 
 async function openFavorite(fav) {
   if (fav.type === "youtube") {

@@ -1,4 +1,9 @@
+import * as book from "./favbook.js";
+
 const FAV_KEY = "ytp_favorites_v1";
+const FOLDERS_KEY = "ytp_fav_folders_v1";
+const COLLAPSED_KEY = "ytp_fav_collapsed_v1";
+const ORDERED_KEY = "ytp_fav_ordered_v1";
 const SETTINGS_KEY = "ytp_settings_v1";
 const DB_NAME = "ytp_audio_files";
 const DB_STORE = "files";
@@ -40,41 +45,92 @@ export function saveChords(songKey, analysis, settings) {
   writeJson(CHORD_PREFIX + songKey, { analysis, settings });
 }
 
-export function listFavorites() {
-  const list = readJson(FAV_KEY, []);
-  return Array.isArray(list) ? list.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)) : [];
+function newId() {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function favoriteKey(fav) {
-  return fav.type === "youtube" ? `yt:${fav.videoId}` : `local:${fav.fileName}:${fav.fileSize}`;
+/** The favorites and folders as saved. Before folders existed the list was shown newest first; from then
+ * on the saved order is the order the user arranged. */
+function loadBook() {
+  let items = readJson(FAV_KEY, []);
+  if (!Array.isArray(items)) items = [];
+  const folders = readJson(FOLDERS_KEY, []);
+  const current = book.withKnownFolders({ items, folders: Array.isArray(folders) ? folders : [] });
+  if (localStorage.getItem(ORDERED_KEY) !== "1") {
+    const sorted = { ...current, items: current.items.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)) };
+    saveBook(sorted);
+    return sorted;
+  }
+  return current;
+}
+
+function saveBook(next) {
+  writeJson(FAV_KEY, next.items);
+  writeJson(FOLDERS_KEY, next.folders);
+  try {
+    localStorage.setItem(ORDERED_KEY, "1");
+  } catch (e) {
+    /* storage full: the list itself failed to save too */
+  }
+}
+
+export function listFavorites() {
+  return loadBook().items;
+}
+
+export function listFolders() {
+  return loadBook().folders;
+}
+
+/** Applies `change` (book -> book, see favbook.js) to the saved favorites and folders. */
+export function updateBook(change) {
+  saveBook(change(loadBook()));
+}
+
+export function folderNameProblem(name, except = null) {
+  return book.folderNameProblem(loadBook(), name, except);
+}
+
+export function getCollapsed() {
+  const list = readJson(COLLAPSED_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function setCollapsed(name, collapsed) {
+  const rest = getCollapsed().filter((f) => f !== name);
+  writeJson(COLLAPSED_KEY, collapsed ? [...rest, name] : rest);
+}
+
+export function renameFolder(oldName, newName) {
+  updateBook((b) => book.renamed(b, oldName, newName));
+  if (getCollapsed().includes(oldName)) {
+    setCollapsed(oldName, false);
+    setCollapsed(newName.trim(), true);
+  }
+}
+
+export function deleteFolder(name) {
+  updateBook((b) => book.folderDeleted(b, name));
+  setCollapsed(name, false);
 }
 
 export function findFavorite(identity) {
-  const key = favoriteKey(identity);
-  return listFavorites().find((f) => favoriteKey(f) === key) || null;
+  const key = book.favoriteKey(identity);
+  return listFavorites().find((f) => book.favoriteKey(f) === key) || null;
 }
 
+/** Saves a favorite: new ones go to the top, an existing one is updated where it is (keeping its folder). */
 export function upsertFavorite(fav) {
-  const list = readJson(FAV_KEY, []);
-  const key = favoriteKey(fav);
-  const existing = list.find((f) => favoriteKey(f) === key);
-  const record = {
-    ...fav,
-    id: existing ? existing.id : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-    savedAt: Date.now(),
-  };
-  const next = list.filter((f) => favoriteKey(f) !== key);
-  next.push(record);
-  writeJson(FAV_KEY, next);
-  return record;
+  const current = loadBook();
+  const key = book.favoriteKey(fav);
+  const existing = current.items.find((f) => book.favoriteKey(f) === key);
+  const record = { ...fav, id: existing ? existing.id : newId(), savedAt: Date.now() };
+  saveBook(book.withSaved(current, record));
+  return loadBook().items.find((f) => f.id === record.id) || record;
 }
 
 export async function removeFavorite(id) {
-  const list = readJson(FAV_KEY, []);
-  writeJson(
-    FAV_KEY,
-    list.filter((f) => f.id !== id)
-  );
+  updateBook((b) => book.without(b, id));
   try {
     await deleteAudio(id);
   } catch (e) {
@@ -83,24 +139,26 @@ export async function removeFavorite(id) {
 }
 
 export function exportFavoritesJson() {
-  const items = listFavorites().map(({ hasAudio, ...rest }) => rest);
-  return JSON.stringify({ app: "ytpractice-web", version: 1, favorites: items }, null, 2);
+  const current = loadBook();
+  const items = current.items.map(({ hasAudio, ...rest }) => rest);
+  return JSON.stringify({ app: "ytpractice-web", version: 2, folders: current.folders, favorites: items }, null, 2);
 }
 
 export function importFavoritesJson(text) {
   const parsed = JSON.parse(text);
-  const items = Array.isArray(parsed) ? parsed : parsed.favorites;
-  if (!Array.isArray(items)) throw new Error("즐겨찾기 형식이 아닙니다");
-  let count = 0;
-  for (const raw of items) {
-    if (!raw || (raw.type !== "youtube" && raw.type !== "local")) continue;
-    if (raw.type === "youtube" && !raw.videoId) continue;
-    if (raw.type === "local" && !raw.fileName) continue;
-    const existing = findFavorite(raw);
-    upsertFavorite({ ...raw, hasAudio: existing ? existing.hasAudio : false });
-    count += 1;
-  }
-  return count;
+  const list = Array.isArray(parsed) ? parsed : parsed.favorites;
+  if (!Array.isArray(list)) throw new Error("즐겨찾기 형식이 아닙니다");
+  const items = list.filter((raw) => {
+    if (!raw || (raw.type !== "youtube" && raw.type !== "local")) return false;
+    if (raw.type === "youtube" && !raw.videoId) return false;
+    if (raw.type === "local" && !raw.fileName) return false;
+    return true;
+  });
+  // an old file (a plain list) was shown newest first
+  if (Array.isArray(parsed)) items.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const folders = !Array.isArray(parsed) && Array.isArray(parsed.folders) ? parsed.folders.map(String) : [];
+  updateBook((b) => book.merged(b, { items, folders }, newId));
+  return items.length;
 }
 
 function openDb() {
