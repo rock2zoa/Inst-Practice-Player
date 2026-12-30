@@ -123,7 +123,7 @@ export function createFretboardScreen(root, getAudioContext) {
     }
     svg.append(el("line", { x1: FRET_W, y1: TOP, x2: FRET_W, y2: TOP + GAP * 6, stroke: "#f2eddd", "stroke-width": 5 }));
     for (let s = 0; s < 6; s++) {
-      svg.append(el("line", { x1: FRET_W * 0.35, y1: cy(s), x2: WIDTH, y2: cy(s), stroke: "#e8dcb8", "stroke-width": 1 + s * 0.45 }));
+      svg.append(el("line", { x1: FRET_W * 0.35, y1: cy(s), x2: WIDTH, y2: cy(s), stroke: "#e8dcb8", "stroke-width": 1 + (5 - s) * 0.45 })); // string 0, the low E, is the thickest
     }
     for (let fret = 1; fret <= T.FRETS; fret++) {
       svg.append(el("text", { x: cx(fret), y: TOP + GAP * 6 + 17, "text-anchor": "middle", "font-size": 12, fill: "#8a8f9a" }, String(fret)));
