@@ -303,6 +303,25 @@ export function identifyScales(pcs, firstPc = null) {
   return ranked.map((r) => r.match);
 }
 
+// --- notes to sound ----------------------------------------------------------------------------
+
+export function midiNote(string, fret) {
+  return TUNING[string] + fret;
+}
+
+// What a strum of the fingering plays (MIDI note numbers), low string first; muted strings are silent.
+export function chordNotes(shape) {
+  const notes = [];
+  for (let s = 0; s < 6; s++) if (shape[s] >= 0) notes.push(midiNote(s, shape[s]));
+  return notes;
+}
+
+// The scale going up one octave from the root (C3 .. B3) to the root again.
+export function scaleRunNotes(rootPc, scale) {
+  const start = 48 + mod(rootPc, 12);
+  return [...scale.intervals.map((i) => start + i), start + 12];
+}
+
 // --- taps on the fretboard ---------------------------------------------------------------------
 
 // A tap on one cell of the chord fretboard: the same cell again clears the string (x); fret 0 is the open string.

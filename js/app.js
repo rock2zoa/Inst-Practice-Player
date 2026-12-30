@@ -694,7 +694,10 @@ $("btnFavorites").addEventListener("click", () => showScreen("favorites"));
 let fretboardScreen = null;
 $("btnFretboard").addEventListener("click", () => {
   if (!fretboardScreen) {
-    fretboardScreen = createFretboardScreen($("screen-fretboard"));
+    fretboardScreen = createFretboardScreen($("screen-fretboard"), () => {
+      engine.unlock();
+      return engine.ctx;
+    });
     for (const btn of $("screen-fretboard").querySelectorAll("[data-back]")) {
       btn.addEventListener("click", () => {
         if (history.state && history.state.s !== "home") history.back();

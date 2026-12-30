@@ -1,6 +1,7 @@
 // 코드·스케일 screen: pick a chord to see where the fingers go, or touch the neck to find out which chord it is;
 // pick a key and a scale to see its notes on the neck, or touch notes to find out which scales have them.
 import * as T from "./fretboard.js";
+import { createTonePlayer, SCALE_STEP, STRUM_STEP } from "./plucksynth.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const COLUMNS = T.FRETS + 1; // the open-string column and frets 1..15
@@ -28,7 +29,8 @@ function html(tag, className, text) {
 const cx = (fret) => FRET_W * (fret + 0.5);
 const cy = (string) => TOP + GAP * (5 - string + 0.5); // the high e string (5) is the top row
 
-export function createFretboardScreen(root) {
+export function createFretboardScreen(root, getAudioContext) {
+  const tones = createTonePlayer(getAudioContext);
   const state = {
     scaleTab: false,
     shape: [-1, -1, -1, -1, -1, -1],
@@ -39,6 +41,7 @@ export function createFretboardScreen(root) {
     findMode: false,
     showDegrees: false,
     tapped: [],
+    tapSound: true, // a note sounds when it is put on the neck
   };
 
   root.textContent = "";
@@ -48,7 +51,7 @@ export function createFretboardScreen(root) {
   back.setAttribute("aria-label", "뒤로");
   bar.append(back, html("h2", "", "코드·스케일"));
 
-  const tabs = html("div", "row gap");
+  const tabs = html("div", "row gap fret-tabs");
   const tabChord = html("button", "", "🎸 코드");
   const tabScale = html("button", "", "🎼 스케일");
   tabs.append(tabChord, tabScale);
@@ -91,6 +94,11 @@ export function createFretboardScreen(root) {
   scaleRow2.append(modeBtn, labelsBtn, clearScale);
   scalePanel.append(scaleRow1, scaleRow2);
 
+  const listenBtn = html("button", "", "🔊 들어보기");
+  const soundBtn = html("button", "", "터치 소리 켬");
+  const soundRow = html("div", "row gap fret-sound");
+  soundRow.append(listenBtn, soundBtn);
+
   const boardWrap = html("div", "fret-wrap");
   const svg = el("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, width: WIDTH, height: HEIGHT, class: "fretboard" });
   boardWrap.append(svg);
@@ -98,7 +106,7 @@ export function createFretboardScreen(root) {
   const hint = html("p", "note");
   const summary = html("div", "fret-summary");
   const results = html("div", "fret-results");
-  root.append(bar, tabs, chordPanel, scalePanel, boardWrap, hint, summary, results);
+  root.append(bar, tabs, chordPanel, scalePanel, soundRow, boardWrap, hint, summary, results);
 
   // --- drawing ---------------------------------------------------------------------------------
 
@@ -147,8 +155,10 @@ export function createFretboardScreen(root) {
   function render() {
     chordPanel.hidden = state.scaleTab;
     scalePanel.hidden = !state.scaleTab;
-    tabChord.disabled = !state.scaleTab;
-    tabScale.disabled = state.scaleTab;
+    for (const [tab, chosen] of [[tabChord, !state.scaleTab], [tabScale, state.scaleTab]]) {
+      tab.classList.toggle("primary", chosen); // the side you are on is the filled one
+      tab.setAttribute("aria-pressed", String(chosen));
+    }
     results.textContent = "";
     if (state.scaleTab) renderScale();
     else renderChord();
@@ -210,7 +220,7 @@ export function createFretboardScreen(root) {
       }), []);
       const pcs = T.scalePitchClasses(rootPc, scale);
       summary.textContent = `${T.rootName(rootPc, scale.minor)} ${scale.name}`;
-      hint.textContent = "빨간 점이 으뜸음이에요. 지판의 점을 직접 눌러 찍으면 '스케일 찾기'로 바뀌어요.";
+      hint.textContent = "빨간 점이 으뜸음이에요. 지판을 누르면 그 음이 들려요.";
       addResult("음: " + pcs.map((pc) => names.get(pc)).join(" "));
       addResult("도수: " + pcs.map((pc) => T.degreeLabel(rootPc, pc)).join(" "));
       const parent = T.parentMajorRoot(rootPc, scale);
@@ -277,18 +287,33 @@ export function createFretboardScreen(root) {
   }
 
   function cellTapped(string, fret) {
+    let placed = true; // taking a note away makes no sound
     if (!state.scaleTab) {
       state.shape = T.tapChordCell(state.shape, string, fret);
       state.chordPicked = false;
-    } else {
-      if (!state.findMode) {
-        state.findMode = true;
-        state.tapped = [];
-      }
+      placed = state.shape[string] === fret;
+    } else if (state.findMode) {
       state.tapped = T.tapScaleCell(state.tapped, string, fret);
+      placed = state.tapped.some(([s, f]) => s === string && f === fret);
     }
+    // on a shown scale a tap only sounds the note
+    if (placed && state.tapSound) tones.play([T.midiNote(string, fret)]);
     render();
   }
+
+  // The whole fingering strummed; or the shown scale going up; or the notes you marked, in order.
+  function listen() {
+    if (!state.scaleTab) tones.play(T.chordNotes(state.shape), STRUM_STEP);
+    else if (state.findMode) tones.play(state.tapped.map(([s, f]) => T.midiNote(s, f)), SCALE_STEP);
+    else tones.play(T.scaleRunNotes(Number(scaleRoot.value), T.SCALES[Number(scaleType.value)]), SCALE_STEP);
+  }
+
+  listenBtn.addEventListener("click", listen);
+  soundBtn.addEventListener("click", () => {
+    state.tapSound = !state.tapSound;
+    soundBtn.textContent = state.tapSound ? "터치 소리 켬" : "터치 소리 끔";
+  });
+  back.addEventListener("click", () => tones.stop());
 
   svg.addEventListener("click", (event) => {
     const rect = svg.getBoundingClientRect();
@@ -314,5 +339,5 @@ export function createFretboardScreen(root) {
   clearScale.addEventListener("click", () => { state.tapped = []; render(); });
 
   chordChanged(true);
-  return { state, render };
+  return { state, render, stop: tones.stop };
 }
