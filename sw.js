@@ -1,4 +1,4 @@
-const CACHE = "ytp-shell-v4";
+const CACHE = "ytp-shell-v5";
 const SHELL = [
   "./",
   "index.html",
@@ -14,6 +14,7 @@ const SHELL = [
   "js/favbook.js",
   "js/fretboard.js",
   "js/fretpage.js",
+  "js/plucksynth.js",
   "js/store.js",
   "js/suggest.js",
   "js/youtube.js",
